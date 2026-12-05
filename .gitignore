@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+catboost_info/
