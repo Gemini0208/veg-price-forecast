@@ -1,7 +1,7 @@
 """Smoke tests for the Streamlit app, using Streamlit's built-in test runner.
 
-They open the app, switch through every vegetable, market and price type, and run a manual
-forecast, checking that nothing raises an error.
+They open the app, switch through every vegetable, market and price type, and run a forecast
+from typed-in prices, checking that nothing raises an error.
 """
 from pathlib import Path
 
@@ -24,8 +24,9 @@ def at():
 
 def test_app_starts_without_errors(at):
     assert not at.exception
-    assert at.title[0].value == "Carrot · Dambulla · Wholesale"
-    assert len(at.metric) >= 3                       # last price, forecast, range
+    labels = [m.label for m in at.metric]
+    assert "Expected, next 1½ weeks" in labels
+    assert "Likely between" in labels
 
 
 @pytest.mark.parametrize("ptype", ["Wholesale", "Retail"])
@@ -33,20 +34,21 @@ def test_app_starts_without_errors(at):
 def test_every_vegetable_market_and_type(at, market, ptype):
     from src.features import ITEMS
 
-    at.sidebar.radio[0].set_value(market)
-    at.sidebar.radio[1].set_value(ptype)
+    at.radio[0].set_value(market)
+    at.radio[1].set_value(ptype)
     for item in ITEMS:
-        at.sidebar.selectbox[0].set_value(item).run()
+        at.selectbox[0].set_value(item).run()
         assert not at.exception, f"{item} / {market} / {ptype}"
 
 
-def test_manual_forecast(at):
-    at.sidebar.selectbox[0].set_value("Beans")
-    at.sidebar.radio[0].set_value("Pettah")
-    at.sidebar.radio[1].set_value("Retail")
+def test_forecast_from_typed_price(at):
+    at.selectbox[0].set_value("Beans")
+    at.radio[0].set_value("Pettah")
+    at.radio[1].set_value("Retail")
     at.run()
-    at.button[0].click().run()                       # the form's "Forecast" button
+    at.number_input[0].set_value(650.0)              # "Today's price"
+    at.button[0].click().run()                       # the form's "Get forecast" button
     assert not at.exception
     assert not at.error
-    labels = [m.label for m in at.metric]
-    assert "Today's price" in labels
+    today = [m for m in at.metric if m.label == "Today's price"]
+    assert today and today[0].value == "Rs 650"

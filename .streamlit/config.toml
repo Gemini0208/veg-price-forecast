@@ -4,3 +4,21 @@ toolbarMode = "viewer"
 
 [server]
 headless = true
+
+[theme]
+base = "light"
+primaryColor = "#1E7A46"
+backgroundColor = "#F4F7F1"
+secondaryBackgroundColor = "#E6EEE2"
+textColor = "#17251B"
+borderColor = "#D3DFCE"
+linkColor = "#1E7A46"
+font = "Plus Jakarta Sans:https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "Plus Jakarta Sans, sans-serif"
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+baseFontSize = 15
+metricValueFontSize = "1.9rem"
+metricValueFontWeight = 700
+baseRadius = "14px"
+buttonRadius = "full"
+showWidgetBorder = true
