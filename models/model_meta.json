@@ -1,0 +1,234 @@
+{
+  "final_model": "LightGBM (tuned)",
+  "components": [
+    "lightgbm"
+  ],
+  "features": [
+    "Item",
+    "Market",
+    "Type",
+    "month",
+    "dow",
+    "is_april",
+    "is_december",
+    "r_lag1",
+    "r_lag2",
+    "r_lag3",
+    "r_lag6",
+    "r_lag13",
+    "r_lag27",
+    "r_rm7",
+    "vol7",
+    "r_m4w",
+    "r_other_mkt",
+    "r_other_type"
+  ],
+  "cat_features": [
+    "Item",
+    "Market",
+    "Type"
+  ],
+  "horizon_market_days": 7,
+  "target": "log(mean price of the next 7 market days / today price)",
+  "catboost_params": {
+    "depth": 7,
+    "learning_rate": 0.03357113206324154,
+    "l2_leaf_reg": 19.23958424682467,
+    "bagging_temperature": 0.8249867613427075,
+    "random_strength": 1.568602464424643
+  },
+  "catboost_iterations": 966,
+  "lightgbm_params": {
+    "num_leaves": 35,
+    "learning_rate": 0.05018542761011521,
+    "min_child_samples": 128,
+    "feature_fraction": 0.9570407815548571,
+    "bagging_fraction": 0.796677171749035,
+    "lambda_l2": 2.5987239125255384,
+    "bagging_freq": 1
+  },
+  "lightgbm_iterations": 406,
+  "split": {
+    "train_end": "2023-12-18",
+    "val_start": "2024-01-01",
+    "test_start": "2025-01-01",
+    "gap_days": 14
+  },
+  "data_end": "2026-06-12",
+  "validation_results": [
+    {
+      "model": "Naive (no change)",
+      "MAE": 42.848,
+      "RMSE": 74.087,
+      "MAPE_%": 14.196,
+      "R2": 0.852,
+      "Direction_%": NaN
+    },
+    {
+      "model": "Linear Regression",
+      "MAE": 41.695,
+      "RMSE": 70.943,
+      "MAPE_%": 14.067,
+      "R2": 0.864,
+      "Direction_%": 58.468
+    },
+    {
+      "model": "CatBoost (default)",
+      "MAE": 39.912,
+      "RMSE": 69.003,
+      "MAPE_%": 13.523,
+      "R2": 0.872,
+      "Direction_%": 63.351
+    },
+    {
+      "model": "CatBoost (tuned)",
+      "MAE": 39.734,
+      "RMSE": 68.679,
+      "MAPE_%": 13.485,
+      "R2": 0.873,
+      "Direction_%": 63.547
+    },
+    {
+      "model": "LightGBM (tuned)",
+      "MAE": 39.101,
+      "RMSE": 67.605,
+      "MAPE_%": 13.169,
+      "R2": 0.877,
+      "Direction_%": 64.4
+    },
+    {
+      "model": "Voting (CatBoost + LightGBM)",
+      "MAE": 39.263,
+      "RMSE": 67.828,
+      "MAPE_%": 13.269,
+      "R2": 0.876,
+      "Direction_%": 63.999
+    }
+  ],
+  "test_results": [
+    {
+      "model": "Naive (no change)",
+      "MAE": 41.387,
+      "RMSE": 72.884,
+      "MAPE_%": 14.17,
+      "R2": 0.865,
+      "Direction_%": NaN
+    },
+    {
+      "model": "Linear Regression",
+      "MAE": 39.544,
+      "RMSE": 69.047,
+      "MAPE_%": 13.576,
+      "R2": 0.879,
+      "Direction_%": 61.656
+    },
+    {
+      "model": "CatBoost (default)",
+      "MAE": 37.656,
+      "RMSE": 65.494,
+      "MAPE_%": 12.904,
+      "R2": 0.891,
+      "Direction_%": 64.491
+    },
+    {
+      "model": "CatBoost (tuned)",
+      "MAE": 37.667,
+      "RMSE": 65.706,
+      "MAPE_%": 12.896,
+      "R2": 0.89,
+      "Direction_%": 64.385
+    },
+    {
+      "model": "LightGBM (tuned)",
+      "MAE": 37.114,
+      "RMSE": 64.614,
+      "MAPE_%": 12.725,
+      "R2": 0.894,
+      "Direction_%": 64.967
+    },
+    {
+      "model": "Voting (CatBoost + LightGBM)",
+      "MAE": 37.229,
+      "RMSE": 64.911,
+      "MAPE_%": 12.751,
+      "R2": 0.893,
+      "Direction_%": 65.184
+    }
+  ],
+  "item_mape": {
+    "Beans": 17.21,
+    "Big Onion (Imp)": 7.6,
+    "Big Onion (Local)": 6.82,
+    "Brinjal": 16.97,
+    "Cabbage": 13.16,
+    "Carrot": 15.54,
+    "Green Chilli": 18.06,
+    "Lime": 14.3,
+    "Potato (Imp)": 5.21,
+    "Potato (Local)": 6.07,
+    "Pumpkin": 11.39,
+    "Red Onion (Imp)": 6.6,
+    "Red Onion (Local)": 8.71,
+    "Snake gourd": 14.2,
+    "Tomato": 20.71
+  },
+  "resid_q10": {
+    "Beans": -0.27961516615774645,
+    "Big Onion (Imp)": -0.12918143988322467,
+    "Big Onion (Local)": -0.11728728121547286,
+    "Brinjal": -0.2816599197726943,
+    "Cabbage": -0.2544808615427387,
+    "Carrot": -0.2561056702014665,
+    "Green Chilli": -0.2956389648438956,
+    "Lime": -0.18986409460735534,
+    "Potato (Imp)": -0.08937626459919731,
+    "Potato (Local)": -0.12523306706144555,
+    "Pumpkin": -0.16878434777326806,
+    "Red Onion (Imp)": -0.12917265020348973,
+    "Red Onion (Local)": -0.12226288002583394,
+    "Snake gourd": -0.17712483429315065,
+    "Tomato": -0.28450328993800944
+  },
+  "resid_q90": {
+    "Beans": 0.3399749982369789,
+    "Big Onion (Imp)": 0.1117264749183736,
+    "Big Onion (Local)": 0.09095200026605435,
+    "Brinjal": 0.2730731000379409,
+    "Cabbage": 0.279682480043851,
+    "Carrot": 0.20000970804234405,
+    "Green Chilli": 0.28214658002117404,
+    "Lime": 0.2074235952101882,
+    "Potato (Imp)": 0.14887065893828436,
+    "Potato (Local)": 0.08552449324974243,
+    "Pumpkin": 0.20333531049595244,
+    "Red Onion (Imp)": 0.15645292920120754,
+    "Red Onion (Local)": 0.10407255891157136,
+    "Snake gourd": 0.1922561779513682,
+    "Tomato": 0.3490865480084115
+  },
+  "range_coverage_test_pct": 80.4,
+  "quality_gate": {
+    "rule": "final model must have lower MAE and MAPE than the naive forecast on validation (2024)",
+    "final_val_MAE": 39.101,
+    "naive_val_MAE": 42.848,
+    "final_val_MAPE": 13.169,
+    "naive_val_MAPE": 14.196,
+    "passed": true
+  },
+  "lineage": {
+    "git_commit": "2215143",
+    "uncommitted_changes": true,
+    "data_file": "data/processed/vegetable_prices_clean.csv",
+    "data_md5": "2ee4219a48e3bdbb6912742d7a01f350",
+    "trained_at": "2026-12-06 11:55",
+    "python": "3.13.18",
+    "libraries": {
+      "catboost": "1.2.10",
+      "lightgbm": "4.7.0",
+      "pandas": "3.0.5",
+      "numpy": "2.5.3",
+      "scikit-learn": "1.9.1",
+      "optuna": "5.1.0"
+    }
+  }
+}

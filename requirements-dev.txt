@@ -1,9 +1,10 @@
 -r requirements.txt
+catboost==1.2.10
 pyreadr
 scikit-learn
-lightgbm
 optuna
 matplotlib
 seaborn
 jupyter
 shap
+pytest

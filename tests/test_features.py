@@ -117,3 +117,19 @@ def test_clean_data_contract():
     assert not df.duplicated(["Date", "Item", "Type", "Market"]).any()
     prices = df["Price"].dropna()
     assert (prices >= 5).all(), "zero or impossibly low prices should have been set to missing"
+
+
+MODEL_META = Path(__file__).resolve().parents[1] / "models" / "model_meta.json"
+
+
+@pytest.mark.skipif(not MODEL_META.exists(), reason="no saved model yet")
+def test_saved_model_loads_and_forecasts():
+    """The saved model must load through src/predict.py and give a sensible forecast."""
+    from src.predict import Forecaster
+
+    fc = Forecaster()
+    assert fc.meta["quality_gate"]["passed"]
+    X = features_from_inputs(**GOOD, other_market=230, other_type=260)
+    price, lo, hi = fc.price_range(X, GOOD["last7"][-1], GOOD["item"])
+    assert np.isfinite(price) and lo < price < hi
+    assert 0.5 * GOOD["last7"][-1] < price < 2 * GOOD["last7"][-1]
