@@ -81,6 +81,33 @@ def test_app_features_match_notebook_features():
     assert list(app.columns) == FEATURES
 
 
+def test_app_features_match_notebook_with_missing_prices():
+    """Blank earlier prices in the app must give the same features as gaps in the data."""
+    panel = make_panel()
+    s_idx = panel.index[(panel["Market"] == "Dambulla") & (panel["Type"] == "Wholesale")]
+    dates = panel.loc[s_idx, "Date"].sort_values().unique()
+    i = 45
+    gap_days = [dates[i - 2], dates[i - 4], dates[i - 13]]          # 2 and 4 days ago, 13 days ago
+    panel.loc[s_idx[panel.loc[s_idx, "Date"].isin(gap_days)], "Price"] = np.nan
+
+    feats = one_series(build_features(panel, with_target=False))
+    row, p = feats.loc[i], feats["Price"]
+    blank = lambda v: None if np.isnan(v) else v
+    app = features_from_inputs("Carrot", "Dambulla", "Wholesale", row["Date"].date(),
+                               last7=[blank(v) for v in p[i - 6:i + 1]],
+                               price_13=blank(p[i - 13]), price_27=blank(p[i - 27]))
+    num_no_other = [f for f in NUM if f not in ("r_other_mkt", "r_other_type")]
+    np.testing.assert_allclose(app.iloc[0][num_no_other].to_numpy(dtype=float),
+                               row[num_no_other].to_numpy(dtype=float), rtol=1e-9, equal_nan=True)
+
+
+def test_app_works_with_only_todays_price():
+    row = features_from_inputs("Carrot", "Dambulla", "Wholesale", date(2026, 12, 6),
+                               last7=[None] * 6 + [250])
+    assert row.shape == (1, len(FEATURES))
+    assert np.isnan(row["r_lag1"].iloc[0]) and row["r_m4w"].iloc[0] == 0
+
+
 GOOD = dict(item="Carrot", market="Dambulla", ptype="Wholesale", date=date(2026, 4, 20),
             last7=[200, 210, 205, 220, 215, 230, 225], price_13=190, price_27=180)
 
@@ -96,7 +123,7 @@ def test_app_accepts_good_inputs_and_optional_prices():
     {"market": "Colombo"},
     {"ptype": "Farm gate"},
     {"last7": [200, 210, 205, 220, 215, 230]},          # only 6 prices
-    {"last7": [200, 210, 205, 0, 215, 230, 225]},       # a zero price
+    {"last7": [200, 210, 205, 220, 215, 230, 0]},       # today's price missing
     {"last7": [200, 210, 205, -5, 215, 230, 225]},      # a negative price
     {"price_13": float("nan")},
     {"price_27": 50_000},                               # far above any real price

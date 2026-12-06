@@ -79,14 +79,23 @@ def build_features(df, with_target=True):
     return df
 
 
+def _known(value):
+    """True if a typed-in price was given. None, 0 and blank all mean "unknown"."""
+    return value is not None and value != 0
+
+
 def _check_price(name, value):
     if value is None or not np.isfinite(value) or value <= 0 or value > MAX_PRICE:
         raise ValueError(f"{name} must be a price between Rs 1 and Rs {MAX_PRICE:,}, got {value}")
 
 
-def validate_inputs(item, market, ptype, last7, price_13, price_27,
+def validate_inputs(item, market, ptype, last7, price_13=None, price_27=None,
                     other_market=None, other_type=None):
-    """Reject inputs the model was never trained on, before they reach it."""
+    """Reject inputs the model was never trained on, before they reach it.
+
+    Only today's price (the last value of last7) is required; any other price may be
+    None or 0, meaning unknown.
+    """
     if item not in ITEMS:
         raise ValueError(f"Unknown vegetable: {item!r}")
     if market not in MARKETS:
@@ -95,35 +104,42 @@ def validate_inputs(item, market, ptype, last7, price_13, price_27,
         raise ValueError(f"Unknown price type: {ptype!r}")
     if len(last7) != 7:
         raise ValueError(f"last7 needs 7 prices, got {len(last7)}")
-    for i, v in enumerate(last7):
-        _check_price(f"Price {6 - i} market days ago" if i < 6 else "Today's price", v)
-    _check_price("Price 13 market days ago", price_13)
-    _check_price("Price 27 market days ago", price_27)
-    for name, v in [("Other market price", other_market), ("Other price type", other_type)]:
-        if v:  # optional: None or 0 means unknown
+    _check_price("Today's price", last7[-1])
+    for i, v in enumerate(last7[:-1]):
+        if _known(v):
+            _check_price(f"Price {6 - i} market days ago", v)
+    for name, v in [("Price 13 market days ago", price_13), ("Price 27 market days ago", price_27),
+                    ("Other market price", other_market), ("Other price type", other_type)]:
+        if _known(v):
             _check_price(name, v)
 
 
-def features_from_inputs(item, market, ptype, date, last7, price_13, price_27,
+def features_from_inputs(item, market, ptype, date, last7, price_13=None, price_27=None,
                          other_market=None, other_type=None):
     """One feature row from prices typed into the app.
 
-    last7: prices of the last 7 market days, oldest first, today last.
+    last7: prices of the last 7 market days, oldest first, today last. Only today's price is
+    required; unknown prices (None or 0) become missing values, handled the same way as gaps in
+    the training data (rolling values need at least 5 of the 7 days, as in build_features).
     Raises ValueError if an input is outside what the model was trained on.
     """
     validate_inputs(item, market, ptype, last7, price_13, price_27, other_market, other_type)
-    p = np.asarray(last7, dtype=float)
+    p = np.array([float(v) if _known(v) else np.nan for v in last7])
+    p13 = float(price_13) if _known(price_13) else np.nan
+    p27 = float(price_27) if _known(price_27) else np.nan
     p0 = p[-1]
     row = {"Item": item, "Market": market, "Type": ptype,
            "month": date.month, "dow": date.weekday(),
            "is_april": int(date.month == 4), "is_december": int(date.month == 12)}
     for l in [1, 2, 3, 6]:
         row[f"r_lag{l}"] = np.log(p[-1 - l] / p0)
-    row["r_lag13"] = np.log(price_13 / p0)
-    row["r_lag27"] = np.log(price_27 / p0)
-    row["r_rm7"] = np.log(p.mean() / p0)
-    row["vol7"] = p.std(ddof=1) / p0
-    row["r_m4w"] = np.log(np.mean([p0, p[0], price_13, price_27]) / p0)
-    row["r_other_mkt"] = np.log(other_market / p0) if other_market else np.nan
-    row["r_other_type"] = np.log(other_type / p0) if other_type else np.nan
+    row["r_lag13"] = np.log(p13 / p0)
+    row["r_lag27"] = np.log(p27 / p0)
+    known = p[~np.isnan(p)]
+    row["r_rm7"] = np.log(known.mean() / p0) if len(known) >= 5 else np.nan
+    row["vol7"] = known.std(ddof=1) / p0 if len(known) >= 5 else np.nan
+    m4w = np.nanmean([p0, p[0], p13, p27])
+    row["r_m4w"] = np.log(m4w / p0)
+    row["r_other_mkt"] = np.log(other_market / p0) if _known(other_market) else np.nan
+    row["r_other_type"] = np.log(other_type / p0) if _known(other_type) else np.nan
     return pd.DataFrame([row])[FEATURES]
