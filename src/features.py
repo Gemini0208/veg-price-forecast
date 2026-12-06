@@ -13,6 +13,14 @@ CAT_FEATURES = ["Item", "Market", "Type"]
 LAGS = [1, 2, 3, 6, 13, 27]   # in market days
 HORIZON = 7                   # forecast = mean price of the next 7 market days
 
+# allowed input values (data contract for the app)
+ITEMS = ["Beans", "Big Onion (Imp)", "Big Onion (Local)", "Brinjal", "Cabbage", "Carrot",
+         "Green Chilli", "Lime", "Potato (Imp)", "Potato (Local)", "Pumpkin",
+         "Red Onion (Imp)", "Red Onion (Local)", "Snake gourd", "Tomato"]
+MARKETS = ["Dambulla", "Pettah"]
+TYPES = ["Retail", "Wholesale"]
+MAX_PRICE = 10_000  # Rs per kg; the highest price in the data is Rs 2,500
+
 FEATURES = (CAT_FEATURES
             + ["month", "dow", "is_april", "is_december"]
             + [f"r_lag{l}" for l in LAGS]
@@ -71,12 +79,39 @@ def build_features(df, with_target=True):
     return df
 
 
+def _check_price(name, value):
+    if value is None or not np.isfinite(value) or value <= 0 or value > MAX_PRICE:
+        raise ValueError(f"{name} must be a price between Rs 1 and Rs {MAX_PRICE:,}, got {value}")
+
+
+def validate_inputs(item, market, ptype, last7, price_13, price_27,
+                    other_market=None, other_type=None):
+    """Reject inputs the model was never trained on, before they reach it."""
+    if item not in ITEMS:
+        raise ValueError(f"Unknown vegetable: {item!r}")
+    if market not in MARKETS:
+        raise ValueError(f"Unknown market: {market!r}")
+    if ptype not in TYPES:
+        raise ValueError(f"Unknown price type: {ptype!r}")
+    if len(last7) != 7:
+        raise ValueError(f"last7 needs 7 prices, got {len(last7)}")
+    for i, v in enumerate(last7):
+        _check_price(f"Price {6 - i} market days ago" if i < 6 else "Today's price", v)
+    _check_price("Price 13 market days ago", price_13)
+    _check_price("Price 27 market days ago", price_27)
+    for name, v in [("Other market price", other_market), ("Other price type", other_type)]:
+        if v:  # optional: None or 0 means unknown
+            _check_price(name, v)
+
+
 def features_from_inputs(item, market, ptype, date, last7, price_13, price_27,
                          other_market=None, other_type=None):
     """One feature row from prices typed into the app.
 
     last7: prices of the last 7 market days, oldest first, today last.
+    Raises ValueError if an input is outside what the model was trained on.
     """
+    validate_inputs(item, market, ptype, last7, price_13, price_27, other_market, other_type)
     p = np.asarray(last7, dtype=float)
     p0 = p[-1]
     row = {"Item": item, "Market": market, "Type": ptype,
