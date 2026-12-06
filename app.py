@@ -5,7 +5,6 @@ Run from the repo root:  streamlit run app.py
 from datetime import date, timedelta
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -17,6 +16,7 @@ ROOT = Path(__file__).resolve().parent
 DATA_FILE = ROOT / "data" / "processed" / "vegetable_prices_clean.csv"
 DATASET_URL = "https://huggingface.co/datasets/Gemini02/sri-lanka-vegetable-prices"
 REPO_URL = "https://github.com/Gemini0208/veg-price-forecast"
+TYPE_LABEL = {"Wholesale": "Wholesale (bulk price)", "Retail": "Retail (shop price)"}
 
 st.set_page_config(page_title="Sri Lanka Vegetable Price Forecaster", page_icon="🥕", layout="wide")
 
@@ -46,7 +46,7 @@ def series(item, market, ptype):
 
 
 def latest_forecast(item, market, ptype):
-    """Forecast from the last recorded price of a series. Returns None if the series is empty."""
+    """Forecast from the last recorded price of a series. Returns None if there are no prices."""
     s = series(item, market, ptype)
     if s.empty:
         return None
@@ -56,81 +56,120 @@ def latest_forecast(item, market, ptype):
     return s, p0, pred, lo, hi
 
 
-def confidence(item):
-    mape = meta["item_mape"].get(item, 99)
-    if mape < 10:
-        return "High", mape
-    if mape < 16:
-        return "Medium", mape
-    return "Low", mape
+def how_sure(item):
+    """How sure the model is for this vegetable, from its average error on 2025-26 test data."""
+    err = meta["item_mape"].get(item, 99)
+    if err < 10:
+        return "High", err
+    if err < 16:
+        return "Medium", err
+    return "Low", err
+
+
+def trend_words(change):
+    if change > 15:
+        return "go up a lot"
+    if change > 5:
+        return "go up"
+    if change < -15:
+        return "go down a lot"
+    if change < -5:
+        return "go down"
+    return "stay about the same"
 
 
 def advice(change):
+    """Simple advice for sellers and buyers."""
     if change > 5:
-        return ("📈 Prices are expected to **rise**. Farmers: holding stock for a few days may pay, "
-                "if storage allows. Buyers: buying now should be cheaper than later.")
+        return ("**If you are selling:** waiting a few days may get you a better price, "
+                "but only if your vegetables will stay fresh.\n\n"
+                "**If you are buying:** buy soon. It will probably cost more later.")
     if change < -5:
-        return ("📉 Prices are expected to **fall**. Farmers: selling sooner may pay. "
-                "Buyers: waiting a few days should be cheaper.")
-    return "➡️ Prices are expected to stay **roughly stable** (within ±5%)."
+        return ("**If you are selling:** sell soon. The price will probably drop.\n\n"
+                "**If you are buying:** wait a few days if you can. It will probably be cheaper.")
+    return ("**If you are selling or buying:** the price should stay about the same, "
+            "so there is no need to rush or to wait.")
 
 
-def show_result(item, p0, pred, lo, hi, label_today):
+def show_result(item, market, ptype, p0, pred, lo, hi, now_label, when):
     change = (pred / p0 - 1) * 100
-    conf, mape = confidence(item)
+    diff = pred - p0
+    level, err = how_sure(item)
+
+    st.markdown(f"### The price will probably **{trend_words(change)}**.")
+    st.markdown(f"{item} ({ptype.lower()}, {market}) was **Rs {p0:,.0f} per kg** {when}. Over the next "
+                f"1½ weeks, it will probably cost about **Rs {pred:,.0f} per kg** on average.")
+
     c1, c2, c3 = st.columns(3)
-    c1.metric(label_today, f"Rs {p0:,.0f}/kg")
-    c2.metric("Forecast: average of next 7 market days", f"Rs {pred:,.0f}/kg", f"{change:+.1f}%")
-    c3.metric("Likely range (80%)", f"Rs {lo:,.0f} – {hi:,.0f}")
-    st.markdown(advice(change))
-    st.caption(f"Model confidence for {item}: **{conf}** (average error on 2025–26 test data: {mape:.1f}%). "
-               "7 market days is about a week and a half. The real price fell inside the 80% range "
-               f"{meta['range_coverage_test_pct']:.0f}% of the time on test data.")
+    c1.metric(now_label, f"Rs {p0:,.0f}/kg")
+    c2.metric("Next 1½ weeks (average)", f"Rs {pred:,.0f}/kg",
+              f"{'+' if diff >= 0 else '-'}Rs {abs(diff):,.0f} ({change:+.1f}%)", delta_color="off")
+    c3.metric("Likely price range", f"Rs {lo:,.0f} – {hi:,.0f}")
+
+    st.info(advice(change))
+    st.markdown(f"**How sure is this?** {level}. For {item.lower()}, our forecasts were off by about "
+                f"{err:.0f}% on average when we tested them on 2025–2026 prices.")
+    st.caption(f"The real price fell inside the likely range about {meta['range_coverage_test_pct']:.0f} "
+               "times out of 100 in our tests. \"Next 1½ weeks\" means the next 7 days the market is open. "
+               "This is a guide, not a promise: heavy rain, floods or transport problems can change "
+               "prices suddenly.")
 
 
 # ---------------- Sidebar ----------------
 st.sidebar.title("🥕 Vegetable Price Forecaster")
-st.sidebar.write("Forecasts the average price over the next 7 market days at Dambulla and Pettah.")
-item = st.sidebar.selectbox("Vegetable", ITEMS, index=ITEMS.index("Carrot"))
-market = st.sidebar.radio("Market", ["Dambulla", "Pettah"])
-ptype = st.sidebar.radio("Price type", ["Wholesale", "Retail"])
-st.sidebar.caption(f"Data: Central Bank of Sri Lanka daily price reports, via the vegetablesSriLanka "
-                   f"package, up to {meta['data_end']}. [Dataset]({DATASET_URL}) · [Code]({REPO_URL})")
+st.sidebar.write("See where vegetable prices are going at the Dambulla and Pettah markets.")
+item = st.sidebar.selectbox("1. Choose a vegetable", ITEMS, index=ITEMS.index("Carrot"))
+market = st.sidebar.radio("2. Choose a market", ["Dambulla", "Pettah"])
+ptype = st.sidebar.radio("3. Choose a price type", ["Wholesale", "Retail"], format_func=TYPE_LABEL.get,
+                         help="Wholesale is the bulk price that traders pay. Retail is the price in shops.")
+st.sidebar.caption(f"Prices come from the Central Bank of Sri Lanka's daily reports, up to "
+                   f"{pd.Timestamp(meta['data_end']):%d %B %Y}. [Dataset]({DATASET_URL}) · [Code]({REPO_URL})")
 st.sidebar.caption("CM3720 Machine Learning · Gemini De Silva (235512R)")
 
 st.title(f"{item} · {market} · {ptype}")
-tab1, tab2, tab3, tab4 = st.tabs(["Forecast", "Enter today's prices", "Compare markets", "Model performance"])
+with st.expander("How to use this app"):
+    st.markdown("1. Choose a vegetable, a market and a price type on the left.\n"
+                "2. **Price forecast** shows where the price is going over the next 1½ weeks.\n"
+                "3. **Try your own prices** lets you type in today's prices and get a new forecast.\n"
+                "4. **Dambulla or Pettah?** shows which market should pay more.\n"
+                "5. **How accurate is it?** shows how well the forecasts did in our tests.")
+
+tab1, tab2, tab3, tab4 = st.tabs(["Price forecast", "Try your own prices", "Dambulla or Pettah?",
+                                  "How accurate is it?"])
 
 result = latest_forecast(item, market, ptype)
 
 # ---------------- Tab 1: forecast from the latest data ----------------
 with tab1:
     if result is None:
-        st.warning(f"There are no recorded prices for {item} ({ptype.lower()}) at {market}.")
+        st.warning(f"We have no prices for {item.lower()} ({ptype.lower()}) at {market}, "
+                   "so we cannot make a forecast. Please choose another option.")
     else:
         s, p0, pred, lo, hi = result
         last_date = s["Date"].iloc[-1]
-        show_result(item, p0, pred, lo, hi, f"Last price ({last_date:%d %b %Y})")
+        show_result(item, market, ptype, p0, pred, lo, hi, f"Price on {last_date:%d %b %Y}",
+                    f"on {last_date:%d %B %Y}, the latest price we have")
         if (feats["Date"].max() - last_date).days > 30:
-            st.info(f"The last recorded price for this series is from {last_date:%d %b %Y}, more than a month "
-                    "before the end of the data, so this forecast is for the weeks after that date.")
+            st.warning(f"Note: the last price we have for this is from {last_date:%d %B %Y}. "
+                       "So this forecast is for the days after that date, not for today.")
 
+        st.markdown("#### Price in the last 4 months")
         hist = s.tail(120)
         future_x = last_date + timedelta(days=10)
         fig = go.Figure()
-        fig.add_trace(go.Scatter(x=hist["Date"], y=hist["Price"], mode="lines", name="Actual price"))
+        fig.add_trace(go.Scatter(x=hist["Date"], y=hist["Price"], mode="lines", name="Real price"))
         fig.add_trace(go.Scatter(x=[last_date, future_x], y=[p0, pred], mode="lines+markers",
                                  name="Forecast", line=dict(dash="dash")))
         fig.add_trace(go.Scatter(x=[future_x, future_x], y=[lo, hi], mode="lines",
-                                 name="80% range", line=dict(width=8), opacity=0.35))
-        fig.update_layout(height=420, yaxis_title="Rs per kg", margin=dict(l=10, r=10, t=30, b=10),
-                          legend=dict(orientation="h", y=1.08))
+                                 name="Likely range", line=dict(width=8), opacity=0.35))
+        fig.update_layout(height=400, yaxis_title="Rs per kg", margin=dict(l=10, r=10, t=30, b=10),
+                          legend=dict(orientation="h", y=1.1))
         st.plotly_chart(fig, width="stretch")
 
 # ---------------- Tab 2: forecast from prices the user types in ----------------
 with tab2:
-    st.write("Type in recent prices (Rs/kg) to get a live forecast. The boxes start with the latest "
-             "prices in the dataset for the vegetable, market and price type chosen on the left.")
+    st.markdown("Type in the prices you know (Rs per kg), then press **Get forecast**. "
+                "The boxes already show the latest real prices, so you only need to change what is different.")
     s_all = result[0] if result is not None else pd.DataFrame({"Price": [100.0]})
     prices = s_all["Price"].tolist()
     last7_default = ([prices[0]] * 7 + prices)[-7:]
@@ -139,7 +178,7 @@ with tab2:
     other_m = "Pettah" if market == "Dambulla" else "Dambulla"
     other_t = "Retail" if ptype == "Wholesale" else "Wholesale"
 
-    # start from the last day in the data, so the defaults reproduce the Forecast tab
+    # start from the last day in the data, so the boxes reproduce the "Price forecast" tab
     default_day = s_all["Date"].iloc[-1] if result is not None else pd.Timestamp(date.today())
 
     def price_on(day, m, t):
@@ -148,37 +187,37 @@ with tab2:
 
     with st.form("manual"):
         d = st.date_input("Today's date", value=default_day.date())
+        st.markdown(f"**{item} ({ptype.lower()}) at {market}, on the last 7 days the market was open**")
         cols = st.columns(7)
         labels = ["6 days ago", "5 days ago", "4 days ago", "3 days ago", "2 days ago", "Yesterday", "Today"]
         last7 = [cols[i].number_input(labels[i], min_value=1.0, max_value=10_000.0,
                                       value=float(last7_default[i]), step=10.0)
                  for i in range(7)]
-        st.caption("These are market days, so a holiday is skipped rather than counted as a day.")
+        st.caption("Count only the days the market was open. Skip holidays.")
+        st.markdown("**Older prices**")
         c1, c2 = st.columns(2)
-        p13 = c1.number_input("Price 13 market days ago (about 3 weeks)", min_value=1.0, max_value=10_000.0,
+        p13 = c1.number_input("About 3 weeks ago (13 market days ago)", min_value=1.0, max_value=10_000.0,
                               value=p13_default, step=10.0)
-        p27 = c2.number_input("Price 27 market days ago (about 6 weeks)", min_value=1.0, max_value=10_000.0,
+        p27 = c2.number_input("About 6 weeks ago (27 market days ago)", min_value=1.0, max_value=10_000.0,
                               value=p27_default, step=10.0)
+        st.markdown("**Other prices today (if you know them, they make the forecast better)**")
         c3, c4 = st.columns(2)
-        om = c3.number_input(f"Today's {ptype.lower()} price at {other_m} (optional, 0 = unknown)",
+        om = c3.number_input(f"{ptype} price at {other_m} today (leave 0 if you don't know)",
                              min_value=0.0, max_value=10_000.0, value=price_on(default_day, other_m, ptype),
                              step=10.0)
-        ot = c4.number_input(f"Today's {other_t.lower()} price at {market} (optional, 0 = unknown)",
+        ot = c4.number_input(f"{other_t} price at {market} today (leave 0 if you don't know)",
                              min_value=0.0, max_value=10_000.0, value=price_on(default_day, market, other_t),
                              step=10.0)
-        submitted = st.form_submit_button("Forecast")
+        submitted = st.form_submit_button("Get forecast", type="primary")
 
     if submitted:
         try:
             X = features_from_inputs(item, market, ptype, d, last7, p13, p27, om or None, ot or None)
         except ValueError as e:
-            st.error(f"Please check the prices: {e}")
+            st.error(f"Some prices don't look right. Please check them. ({e})")
         else:
             mp, mlo, mhi = fc.price_range(X, last7[-1], item)
-            show_result(item, last7[-1], mp, mlo, mhi, "Today's price")
-            if not om or not ot:
-                st.caption("Tip: adding the other market's and the other price type's price makes the "
-                           "forecast more accurate. They are the model's most useful inputs.")
+            show_result(item, market, ptype, last7[-1], mp, mlo, mhi, "Today's price", "today")
 
 # ---------------- Tab 3: compare the two markets ----------------
 with tab3:
@@ -188,46 +227,68 @@ with tab3:
         if r is None:
             continue
         ms, mp0, mpred, mlo, mhi = r
-        rows.append({"Market": m, "Last price date": f"{ms['Date'].iloc[-1]:%d %b %Y}",
-                     "Last price (Rs/kg)": round(mp0), "Forecast (Rs/kg)": round(mpred),
-                     "Change": f"{(mpred / mp0 - 1) * 100:+.1f}%",
-                     "80% range (Rs/kg)": f"{mlo:,.0f} – {mhi:,.0f}"})
+        rows.append({"Market": m, "Price now (Rs/kg)": round(mp0), "Next 1½ weeks (Rs/kg)": round(mpred),
+                     "Likely range (Rs/kg)": f"{mlo:,.0f} – {mhi:,.0f}",
+                     "Last price on": f"{ms['Date'].iloc[-1]:%d %b %Y}"})
     if len(rows) < 2:
-        st.warning(f"Both markets need recorded {ptype.lower()} prices for {item} to compare them.")
+        st.warning(f"We need {ptype.lower()} prices for {item.lower()} at both markets to compare them, "
+                   "and one market has none.")
     else:
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-        gap = rows[1]["Forecast (Rs/kg)"] - rows[0]["Forecast (Rs/kg)"]
+        gap = rows[1]["Next 1½ weeks (Rs/kg)"] - rows[0]["Next 1½ weeks (Rs/kg)"]
         if abs(gap) < 1:
-            st.markdown(f"Both markets are expected to pay about the same for {item.lower()} ({ptype.lower()}).")
+            st.markdown("### Both markets should pay about the same.")
+            st.markdown(f"Over the next 1½ weeks, {item.lower()} ({ptype.lower()}) should cost about the same "
+                        "at Dambulla and Pettah.")
         else:
             higher = "Pettah" if gap > 0 else "Dambulla"
-            st.markdown(f"Over the next 7 market days, **{higher}** is expected to pay about "
-                        f"**Rs {abs(gap):,.0f}/kg more** for {item.lower()} ({ptype.lower()}).")
+            lower = "Dambulla" if gap > 0 else "Pettah"
+            st.markdown(f"### {higher} should pay about Rs {abs(gap):,.0f} more per kg.")
+            st.markdown(f"Over the next 1½ weeks, {item.lower()} ({ptype.lower()}) should cost about "
+                        f"**Rs {abs(gap):,.0f} per kg more at {higher}** than at {lower}.")
+            st.info(f"**If you are selling:** {higher} should give you a better price "
+                    "(remember to count the cost of transport).\n\n"
+                    f"**If you are buying:** {lower} should be cheaper.")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        st.caption("Pettah is in Colombo, so prices there are often a little higher because of transport costs.")
 
-# ---------------- Tab 4: model performance ----------------
+# ---------------- Tab 4: how accurate is it? ----------------
 with tab4:
-    st.subheader("Test results (January 2025 – June 2026)")
-    st.write("Scored on data the model never saw while it was trained or chosen. Lower MAE, RMSE and MAPE "
-             "are better; higher direction accuracy is better.")
-    res = pd.DataFrame(meta["test_results"]).rename(columns={
-        "model": "Model", "MAE": "MAE (Rs/kg)", "RMSE": "RMSE (Rs/kg)", "MAPE_%": "MAPE (%)",
-        "R2": "R²", "Direction_%": "Direction right (%)"})
-    res["Model"] = [f"{m} ← final" if m == meta["final_model"] else m for m in res["Model"]]
-    res = res.round(2)
-    res["Direction right (%)"] = res["Direction right (%)"].map(lambda v: "–" if pd.isna(v) else f"{v:.2f}")
-    st.dataframe(res, hide_index=True, width="stretch")
+    res = pd.DataFrame(meta["test_results"]).set_index("model")
+    final, naive = res.loc[meta["final_model"]], res.loc["Naive (no change)"]
+    better = (1 - final["MAE"] / naive["MAE"]) * 100
 
-    st.subheader("Average error by vegetable")
+    st.markdown("### How accurate are the forecasts?")
+    st.markdown("We tested the model on prices from **January 2025 to June 2026**. The model never saw "
+                "these prices while it was learning, so this is a fair test.")
+    c1, c2, c3 = st.columns(3)
+    c1.metric(f"Our average mistake (about {final['MAPE_%']:.0f}% of the price)", f"Rs {final['MAE']:.0f} per kg")
+    c2.metric(f"Simple guess \"price stays the same\" (about {naive['MAPE_%']:.0f}%)",
+              f"Rs {naive['MAE']:.0f} per kg")
+    c3.metric("Got \"up or down\" right", f"{final['Direction_%']:.0f} times out of 100")
+    st.markdown(f"Our forecasts make **{better:.0f}% smaller mistakes** than just guessing that the price "
+                "will stay the same.")
+
+    st.markdown("#### How far off the forecasts were, for each vegetable")
+    st.caption("A shorter bar means more accurate forecasts. Potatoes and onions keep well in storage, so "
+               "their prices are steady and easy to forecast. Fresh vegetables like tomato and beans "
+               "change fast and are harder.")
     err = pd.Series(meta["item_mape"]).sort_values()
     fig2 = go.Figure(go.Bar(x=err.values, y=err.index, orientation="h",
-                            text=[f"{v:.1f}%" for v in err.values], textposition="outside"))
-    fig2.update_layout(height=480, xaxis_title="Average error on 2025–26 (MAPE %)",
+                            text=[f"{v:.0f}%" for v in err.values], textposition="outside"))
+    fig2.update_layout(height=480, xaxis_title="Average mistake (% of the price)",
                        margin=dict(l=10, r=10, t=10, b=10))
     st.plotly_chart(fig2, width="stretch")
-    gate = meta["quality_gate"]
-    st.caption(f"Model: {meta['final_model']}, chosen over tuned CatBoost and a CatBoost + LightGBM voting "
-               "ensemble on the 2024 validation year, and tuned with Optuna. Target: log ratio of the "
-               "next-7-market-day average price to today's price. Quality gate: validation MAE "
-               f"Rs {gate['final_val_MAE']:.2f} vs Rs {gate['naive_val_MAE']:.2f} for the naive forecast. "
-               "Stored vegetables (potato, onion) are easier to forecast than fresh ones (tomato, beans, "
-               "green chilli).")
+
+    with st.expander("Technical details"):
+        table = res.reset_index().rename(columns={
+            "model": "Model", "MAE": "MAE (Rs/kg)", "RMSE": "RMSE (Rs/kg)", "MAPE_%": "MAPE (%)",
+            "R2": "R²", "Direction_%": "Direction right (%)"}).round(2)
+        table["Model"] = [f"{m} ← final" if m == meta["final_model"] else m for m in table["Model"]]
+        table["Direction right (%)"] = table["Direction right (%)"].map(lambda v: "–" if pd.isna(v) else f"{v:.2f}")
+        st.dataframe(table, hide_index=True, width="stretch")
+        gate = meta["quality_gate"]
+        st.caption(f"Final model: {meta['final_model']}, chosen over tuned CatBoost and a CatBoost + LightGBM "
+                   "voting ensemble using 2024 data, and tuned with Optuna. It predicts the log ratio of the "
+                   "average price over the next 7 market days to today's price. Quality check: on 2024 data "
+                   f"its average error was Rs {gate['final_val_MAE']:.2f}, against Rs {gate['naive_val_MAE']:.2f} "
+                   "for the simple guess.")
