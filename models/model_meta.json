@@ -220,7 +220,7 @@
     "uncommitted_changes": true,
     "data_file": "data/processed/vegetable_prices_clean.csv",
     "data_md5": "2ee4219a48e3bdbb6912742d7a01f350",
-    "trained_at": "2026-12-06 16:31",
+    "trained_at": "2026-12-06 19:09",
     "python": "3.13.18",
     "libraries": {
       "catboost": "1.2.10",
