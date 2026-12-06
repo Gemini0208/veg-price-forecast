@@ -1,0 +1,7 @@
+,MAE,RMSE,MAPE_%,R2,Direction_%
+Naive (no change),41.39,72.88,14.17,0.86,
+Linear Regression,39.54,69.05,13.58,0.88,61.66
+CatBoost (default),37.66,65.49,12.9,0.89,64.49
+CatBoost (tuned),37.67,65.71,12.9,0.89,64.39
+LightGBM (tuned)  ← final,37.11,64.61,12.73,0.89,64.97
+Voting (CatBoost + LightGBM),37.23,64.91,12.75,0.89,65.18
