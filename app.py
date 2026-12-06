@@ -15,7 +15,7 @@ from src.predict import Forecaster
 
 ROOT = Path(__file__).resolve().parent
 DATA_FILE = ROOT / "data" / "processed" / "vegetable_prices_clean.csv"
-DATASET_URL = "https://huggingface.co/datasets/Gemini0208/sri-lanka-vegetable-prices"
+DATASET_URL = "https://huggingface.co/datasets/Gemini02/sri-lanka-vegetable-prices"
 REPO_URL = "https://github.com/Gemini0208/veg-price-forecast"
 
 st.set_page_config(page_title="Sri Lanka Vegetable Price Forecaster", page_icon="🥕", layout="wide")
