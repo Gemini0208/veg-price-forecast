@@ -51,9 +51,11 @@ class Forecaster:
         return np.asarray(today_price, dtype=float) * np.exp(self.predict_log(X))
 
     def price_range(self, X, today_price, item):
-        """80% range for one row: (forecast, low, high) in Rs/kg."""
+        """Forecast and likely range for one row: (forecast, low, high) in Rs/kg.
+
+        The range holds `range_level_pct` % of outcomes (75%), from validation errors per vegetable."""
         y_hat = float(self.predict_log(X)[0])
         p0 = float(np.asarray(today_price).ravel()[0])
-        lo = p0 * np.exp(y_hat + self.meta["resid_q10"][item])
-        hi = p0 * np.exp(y_hat + self.meta["resid_q90"][item])
+        lo = p0 * np.exp(y_hat + self.meta["resid_lo"][item])
+        hi = p0 * np.exp(y_hat + self.meta["resid_hi"][item])
         return p0 * np.exp(y_hat), lo, hi
