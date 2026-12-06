@@ -105,9 +105,11 @@ def result_card(item, p0, pred, lo, hi, n_known):
                   help="The average price expected over the next 7 days the market is open (about 1½ weeks), "
                        "in rupees per kg. It is not the price on each day: daily prices will still go up and "
                        "down. Sudden weather or supply problems can change prices quickly.")
+        level_words = {75: "3 times out of 4", 80: "4 times out of 5", 90: "9 times out of 10"}
+        how_often = level_words.get(meta["range_level_pct"], f"{meta['range_level_pct']}% of the time")
         c3.metric("Likely between", f"Rs {lo:,.0f} – {hi:,.0f}",
                   help=f"When we tested the model on 2025–2026 prices, the real average price was inside this "
-                       f"range 3 times out of 4 ({meta['range_coverage_test_pct']:.0f}% of the time).")
+                       f"range {how_often} ({meta['range_coverage_test_pct']:.0f}% of the time).")
         err = meta["item_mape"].get(item, 99)
         if n_known >= 5:
             level = "High" if err < 10 else "Medium" if err < 16 else "Low"

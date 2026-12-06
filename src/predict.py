@@ -53,7 +53,8 @@ class Forecaster:
     def price_range(self, X, today_price, item):
         """Forecast and likely range for one row: (forecast, low, high) in Rs/kg.
 
-        The range holds `range_level_pct` % of outcomes (75%), from validation errors per vegetable."""
+        The range should hold `range_level_pct` % of outcomes (set in the notebook, step 3.9). It comes
+        from the validation errors of each vegetable."""
         y_hat = float(self.predict_log(X)[0])
         p0 = float(np.asarray(today_price).ravel()[0])
         lo = p0 * np.exp(y_hat + self.meta["resid_lo"][item])

@@ -1,10 +1,10 @@
 -r requirements.txt
 catboost==1.2.10
-pyreadr
-scikit-learn
-optuna
-matplotlib
-seaborn
-jupyter
-shap
-pytest
+pyreadr==0.5.9
+scikit-learn==1.9.1
+optuna==5.1.0
+matplotlib==3.11.2
+seaborn==0.13.2
+jupyter==1.1.1
+shap==0.54.1
+pytest==9.2.0
