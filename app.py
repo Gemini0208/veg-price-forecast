@@ -99,18 +99,25 @@ def result_card(item, p0, pred, lo, hi, n_known):
     with st.container(border=True):
         st.markdown(f'<div class="verdict">{head}</div><div>{tip}</div>', unsafe_allow_html=True)
         c1, c2, c3 = st.columns(3)
-        c1.metric("Today", f"Rs {p0:,.0f}")
+        c1.metric("Today", f"Rs {p0:,.0f}", help="The price you entered, in rupees per kg.")
         c2.metric("Expected, next 1½ weeks", f"Rs {pred:,.0f}",
-                  f"{'+' if diff >= 0 else '-'}Rs {abs(diff):,.0f} ({change:+.1f}%)", delta_color="off")
-        c3.metric("Likely between", f"Rs {lo:,.0f} – {hi:,.0f}")
+                  f"{'+' if diff >= 0 else '-'}Rs {abs(diff):,.0f} ({change:+.1f}%)", delta_color="off",
+                  help="The average price expected over the next 7 days the market is open (about 1½ weeks), "
+                       "in rupees per kg. It is not the price on each day: daily prices will still go up and "
+                       "down. Sudden weather or supply problems can change prices quickly.")
+        c3.metric("Likely between", f"Rs {lo:,.0f} – {hi:,.0f}",
+                  help=f"When we tested the model on 2025–2026 prices, the real average price was inside this "
+                       f"range 3 times out of 4 ({meta['range_coverage_test_pct']:.0f}% of the time).")
+        err = meta["item_mape"].get(item, 99)
         if n_known >= 5:
-            err = meta["item_mape"].get(item, 99)
             level = "High" if err < 10 else "Medium" if err < 16 else "Low"
-            st.markdown(f'<div class="note">Prices per kg. How sure: <b>{level}</b> — for {item.lower()}, '
-                        f'forecasts are usually within about {err:.0f}%.</div>', unsafe_allow_html=True)
+            why = (f"For {item.lower()}, forecasts were off by about {err:.0f}% on average when tested on "
+                   "2025–2026 prices. High means under 10%, Medium 10–16%, Low over 16%.")
         else:
-            st.markdown('<div class="note">Prices per kg. Add the prices from the last few days for a more '
-                        'reliable forecast.</div>', unsafe_allow_html=True)
+            level = "Low"
+            why = ("You entered fewer than 5 of the last 7 days' prices. Add more earlier prices for a more "
+                   "reliable forecast.")
+        st.markdown(f"How sure: **{level}**", help=why)
 
 
 def result_chart(last7, pred, lo, hi):
@@ -126,7 +133,7 @@ def result_chart(last7, pred, lo, hi):
     fig.add_trace(go.Scatter(x=[0, 7], y=[pred, pred], mode="lines", line=dict(color=AMBER, width=3),
                              hovertemplate="Expected average: Rs %{y:,.0f}<extra></extra>"))
     fig.add_vline(x=0, line_dash="dot", line_color=MUTED, line_width=1)
-    fig.add_annotation(x=7, y=pred, text=f"<b>Rs {pred:,.0f}</b><br>expected", showarrow=False,
+    fig.add_annotation(x=7, y=pred, text=f"<b>Rs {pred:,.0f}</b><br>average", showarrow=False,
                        xanchor="left", xshift=6, font=dict(color=AMBER, size=12))
     fig.add_annotation(x=7, y=hi, text=f"likely range<br>Rs {lo:,.0f} – {hi:,.0f}", showarrow=False,
                        xanchor="left", yanchor="top", xshift=6, font=dict(color=GREEN, size=11))
@@ -171,20 +178,25 @@ st.session_state.setdefault("day", date.today())
 
 price = dict(min_value=1.0, max_value=10_000.0, step=5.0, format="%.0f", placeholder="Rs")
 with st.form("prices"):
-    today = st.number_input(f"Today's {ptype.lower()} price at {market} (Rs per kg)", key="today", **price)
-    st.markdown('<div class="note">Earlier prices on market days (fill in what you know; the more, the better)</div>',
-                unsafe_allow_html=True)
+    today = st.number_input(f"Today's {ptype.lower()} price at {market} (Rs per kg)", key="today",
+                            help="This is the only price you must fill in.", **price)
+    st.markdown("**Earlier prices**", help="Prices on the last 6 days the market was open (skip holidays). "
+                "Fill in what you know. The more you add, the better the forecast.")
     g = st.columns(6)
     earlier = {name: g[i].number_input(name, key=name, **price) for i, name in enumerate(reversed(DAYS))}
     with st.expander("More prices (optional)"):
         h = st.columns(2)
-        p13 = h[0].number_input("About 3 weeks ago", key="3 weeks ago", **price)
-        p27 = h[1].number_input("About 6 weeks ago", key="6 weeks ago", **price)
+        p13 = h[0].number_input("About 3 weeks ago", key="3 weeks ago",
+                                help="The price 13 market days ago.", **price)
+        p27 = h[1].number_input("About 6 weeks ago", key="6 weeks ago",
+                                help="The price 27 market days ago.", **price)
         k = st.columns(3)
-        om = k[0].number_input(f"{ptype} at {other_m} today", key="other_market", **price)
-        ot = k[1].number_input(f"{other_t} at {market} today", key="other_type", **price)
-        day = k[2].date_input("Date", key="day")
-        st.caption("Count only the days the market was open.")
+        om = k[0].number_input(f"{ptype} at {other_m} today", key="other_market",
+                               help=f"Today's {ptype.lower()} price at the other market, if you know it. "
+                                    "This helps the forecast the most.", **price)
+        ot = k[1].number_input(f"{other_t} at {market} today", key="other_type",
+                               help=f"Today's {other_t.lower()} price at {market}, if you know it.", **price)
+        day = k[2].date_input("Date", key="day", help="Used for the time of year. Leave it as today.")
     submitted = st.form_submit_button("Get forecast", type="primary")
 
 if submitted:
@@ -203,8 +215,7 @@ if submitted:
 
 st.markdown(f"""
 <div class="foot">
-  Forecasts come from a machine learning model trained on Central Bank of Sri Lanka daily prices
-  (<a href="{DATASET_URL}">dataset</a>). They can miss sudden changes caused by weather or supply problems.
-  <a href="{REPO_URL}">Source code</a> · CM3720 Machine Learning · Gemini De Silva (235512R)
+  Forecasts from a machine learning model trained on Central Bank of Sri Lanka daily prices ·
+  <a href="{DATASET_URL}">Dataset</a> · <a href="{REPO_URL}">Source code</a>
 </div>
 """, unsafe_allow_html=True)
